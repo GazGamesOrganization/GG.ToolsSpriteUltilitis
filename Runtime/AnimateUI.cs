@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Events;
+using DG.Tweening;
 
 namespace GGTools.UIAnimate
 {
@@ -35,6 +36,8 @@ namespace GGTools.UIAnimate
         private CanvasGroup canvasGroup;
         private float delaySave;
 
+        private Sequence _seq; // controla animações atuais
+
         void Awake()
         {
             delaySave = delay;
@@ -53,7 +56,7 @@ namespace GGTools.UIAnimate
         void Start()
         {
             if (playOnAwake)
-                Invoke(nameof(AnimateEnter), delay);
+                AnimateEnter(); // delay é tratado no sequence
         }
 
         void OnEnable()
@@ -62,7 +65,12 @@ namespace GGTools.UIAnimate
                 canvasGroup.alpha = 0f;
 
             if (playOnEnable)
-                Invoke(nameof(AnimateEnter), delay);
+                AnimateEnter(); // delay é tratado no sequence
+        }
+
+        void OnDisable()
+        {
+            KillTweens(false);
         }
 
         /// <summary>
@@ -83,13 +91,12 @@ namespace GGTools.UIAnimate
         /// Animates the object by sliding it into its original position.
         /// When played in inverse mode, the object slides out and is disabled at the end.
         /// </summary>
-        /// <param name="inverse">
-        /// Plays the animation in reverse when set to true.
-        /// </param>
         public void PlaySlideToEnter(bool inverse = false)
         {
             onStart?.Invoke();
             isInversed = inverse;
+
+            KillTweens(true);
 
             Vector3 direction = GetSlideDirectionVector(slideDirection);
             Vector3 from = originalPosition + direction * slideOffset;
@@ -97,31 +104,44 @@ namespace GGTools.UIAnimate
             if (!inverse)
                 transform.localPosition = from;
 
-            LTDescr tween;
+            _seq = DOTween.Sequence();
+            if (delay > 0f) _seq.AppendInterval(delay);
+
+            // Move
+            Tween moveTween;
             if (inverse)
             {
-                tween = LeanTween.moveLocal(gameObject, from, duration).setOnComplete(() =>
+                moveTween = transform.DOLocalMove(from, duration);
+            }
+            else
+            {
+                moveTween = transform.DOLocalMove(originalPosition, duration);
+            }
+            ApplySlideEase(moveTween);
+
+            // Fade (em paralelo ao move)
+            if (useFade && canvasGroup != null)
+            {
+                Tween fadeTween = CreateFadeTweenForSlide(inverse);
+                _seq.Join(fadeTween);
+            }
+
+            _seq.Join(moveTween);
+
+            // Complete
+            _seq.OnComplete(() =>
+            {
+                onComplete?.Invoke();
+
+                if (inverse)
                 {
-                    onComplete?.Invoke();
                     gameObject.SetActive(false);
                     transform.localPosition = originalPosition;
 
                     if (useFade && canvasGroup != null)
                         canvasGroup.alpha = 1f;
-                });
-            }
-            else
-            {
-                tween = LeanTween.moveLocal(gameObject, originalPosition, duration).setOnComplete(() =>
-                {
-                    onComplete?.Invoke();
-                });
-            }
-
-            ApplySlideEase(tween);
-
-            if (useFade && canvasGroup != null)
-                PlayFadeForSlide(inverse);
+                }
+            });
         }
 
         /// <summary>
@@ -129,7 +149,8 @@ namespace GGTools.UIAnimate
         /// </summary>
         public void Skip()
         {
-            LeanTween.cancel(gameObject, true);
+            KillTweens(true);
+
             transform.localPosition = originalPosition;
             transform.localScale = Vector3.one;
 
@@ -141,12 +162,11 @@ namespace GGTools.UIAnimate
         /// Animates the object by scaling it to its final size.
         /// The animation can start from zero or from a custom scale value.
         /// </summary>
-        /// <param name="inverse">
-        /// Plays the animation in reverse when set to true.
-        /// </param>
         void PlayScaleToEnter(bool inverse = false)
         {
             onStart?.Invoke();
+
+            KillTweens(true);
 
             bool scale = inverse ? scaleReverse : !scaleReverse;
 
@@ -156,20 +176,23 @@ namespace GGTools.UIAnimate
 
             transform.localScale = from;
 
-            LTDescr tween = LeanTween.scale(gameObject, to, duration).setOnComplete(() =>
-            {
-                onComplete?.Invoke();
-            });
+            _seq = DOTween.Sequence();
+            if (delay > 0f) _seq.AppendInterval(delay);
 
-            ApplyScaleEase(tween);
+            Tween scaleTween = transform.DOScale(to, duration);
+            ApplyScaleEase(scaleTween);
+
+            _seq.Join(scaleTween);
 
             if (useFade && canvasGroup != null)
             {
                 canvasGroup.alpha = 0f;
-                LeanTween.alphaCanvas(canvasGroup, 1f, duration);
+                Tween fadeTween = canvasGroup.DOFade(1f, fadeDuration);
+                _seq.Join(fadeTween);
             }
-        }
 
+            _seq.OnComplete(() => { onComplete?.Invoke(); });
+        }
 
         AnimationCurve CreateCustomBounceCurve(float intensity)
         {
@@ -185,7 +208,6 @@ namespace GGTools.UIAnimate
             return new AnimationCurve(keys);
         }
 
-
         Vector3 GetSlideDirectionVector(DirectionAnimation dir)
         {
             switch (dir)
@@ -198,44 +220,66 @@ namespace GGTools.UIAnimate
             }
         }
 
-
-        void ApplySlideEase(LTDescr tween)
+        void ApplySlideEase(Tween tween)
         {
             if (slideBounce)
             {
                 AnimationCurve bounceCurve = CreateCustomBounceCurve(slideBounceIntensity);
-                tween.setEase(bounceCurve);
+                tween.SetEase(bounceCurve);
             }
             else
             {
-                tween.setEase(LeanTweenType.linear);
+                tween.SetEase(Ease.Linear);
             }
         }
 
-        void PlayFadeForSlide(bool inverse)
+        Tween CreateFadeTweenForSlide(bool inverse)
         {
+            if (canvasGroup == null) return null;
+
             if (inverse)
             {
                 canvasGroup.alpha = 1f;
-                LeanTween.alphaCanvas(canvasGroup, 0f, fadeDuration);
+                return canvasGroup.DOFade(0f, fadeDuration);
             }
             else
             {
                 canvasGroup.alpha = 0f;
-                LeanTween.alphaCanvas(canvasGroup, 1f, fadeDuration);
+                return canvasGroup.DOFade(1f, fadeDuration);
             }
         }
 
-        void ApplyScaleEase(LTDescr tween)
+        void ApplyScaleEase(Tween tween)
         {
             if (scaleBounce)
             {
                 AnimationCurve bounceCurve = CreateCustomBounceCurve(scaleBounceIntensity);
-                tween.setEase(bounceCurve);
+                tween.SetEase(bounceCurve);
             }
             else
             {
-                tween.setEase(LeanTweenType.linear);
+                tween.SetEase(Ease.Linear);
+            }
+        }
+
+        void KillTweens(bool complete)
+        {
+            if (_seq != null)
+            {
+                _seq.Kill(complete);
+                _seq = null;
+            }
+
+            // Segurança extra: mata tweens do alvo
+            if (complete)
+            {
+                DOTween.Kill(transform, true);
+                if (canvasGroup != null) DOTween.Kill(canvasGroup, true);
+            }
+            else
+            {
+                DOTween.Kill(transform);
+                if (canvasGroup != null) DOTween.Kill(canvasGroup);
             }
         }
     }
