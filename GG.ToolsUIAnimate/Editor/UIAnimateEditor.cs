@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEditor;
 namespace GGTools.UIAnimate
 {
-    [CustomEditor(typeof(UIAnimate)), CanEditMultipleObjects]
+    [CustomEditor(typeof(AnimateUI)), CanEditMultipleObjects]
     public class UIAnimateEditor : Editor
     {
         SerializedProperty animationType;

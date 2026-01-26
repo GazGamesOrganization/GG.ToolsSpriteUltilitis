@@ -3,7 +3,7 @@ using UnityEngine.Events;
 
 namespace GGTools.UIAnimate
 {
-    public class UIAnimate : MonoBehaviour
+    public class AnimateUI : MonoBehaviour
     {
         [Header("General Settings")]
         public bool playOnEnable = true;
