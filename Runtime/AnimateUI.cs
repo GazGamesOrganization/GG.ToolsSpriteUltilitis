@@ -30,9 +30,10 @@ namespace GGTools.UIAnimate
 
         [Header("Runtime (Read Only)")]
         [SerializeField] private bool isInversed = false;
-        [SerializeField] private Vector3 originalPosition;
+        [SerializeField] private Vector2 originalAnchoredPosition;
         [SerializeField] private Vector3 originalScale;
 
+        private RectTransform rectTransform;
         private CanvasGroup canvasGroup;
         private float delaySave;
 
@@ -41,7 +42,8 @@ namespace GGTools.UIAnimate
         void Awake()
         {
             delaySave = delay;
-            originalPosition = transform.localPosition;
+            rectTransform = GetComponent<RectTransform>();
+            originalAnchoredPosition = rectTransform != null ? rectTransform.anchoredPosition : (Vector2)transform.localPosition;
             originalScale = transform.localScale;
 
             if (!useFade) return;
@@ -98,24 +100,33 @@ namespace GGTools.UIAnimate
 
             KillTweens(true);
 
-            Vector3 direction = GetSlideDirectionVector(slideDirection);
-            Vector3 from = originalPosition + direction * slideOffset;
+            Vector2 direction = (Vector2)GetSlideDirectionVector(slideDirection);
+            Vector2 from = originalAnchoredPosition + direction * slideOffset;
 
             if (!inverse)
-                transform.localPosition = from;
+            {
+                if (rectTransform != null)
+                    rectTransform.anchoredPosition = from;
+                else
+                    transform.localPosition = (Vector3)from;
+            }
 
             _seq = DOTween.Sequence();
             if (delay > 0f) _seq.AppendInterval(delay);
 
             // Move
             Tween moveTween;
-            if (inverse)
+            if (rectTransform != null)
             {
-                moveTween = transform.DOLocalMove(from, duration);
+                moveTween = inverse
+                    ? rectTransform.DOAnchorPos(from, duration)
+                    : rectTransform.DOAnchorPos(originalAnchoredPosition, duration);
             }
             else
             {
-                moveTween = transform.DOLocalMove(originalPosition, duration);
+                moveTween = inverse
+                    ? transform.DOLocalMove((Vector3)from, duration)
+                    : transform.DOLocalMove((Vector3)originalAnchoredPosition, duration);
             }
             ApplySlideEase(moveTween);
 
@@ -136,7 +147,11 @@ namespace GGTools.UIAnimate
                 if (inverse)
                 {
                     gameObject.SetActive(false);
-                    transform.localPosition = originalPosition;
+
+                    if (rectTransform != null)
+                        rectTransform.anchoredPosition = originalAnchoredPosition;
+                    else
+                        transform.localPosition = (Vector3)originalAnchoredPosition;
 
                     if (useFade && canvasGroup != null)
                         canvasGroup.alpha = 1f;
@@ -151,7 +166,11 @@ namespace GGTools.UIAnimate
         {
             KillTweens(true);
 
-            transform.localPosition = originalPosition;
+            if (rectTransform != null)
+                rectTransform.anchoredPosition = originalAnchoredPosition;
+            else
+                transform.localPosition = (Vector3)originalAnchoredPosition;
+
             transform.localScale = Vector3.one;
 
             if (useFade && canvasGroup != null)
