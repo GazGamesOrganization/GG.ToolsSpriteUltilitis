@@ -1,3 +1,4 @@
+#if !GGTOOLS_NO_DOTWEEN
 #if UNITY_EDITOR
 using UnityEngine;
 using UnityEditor;
@@ -111,3 +112,4 @@ namespace GGTools.UIAnimate
     }
     #endif
 }
+#endif
