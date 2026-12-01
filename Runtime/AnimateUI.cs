@@ -1,3 +1,6 @@
+// AnimateUI depende do DOTween. Projetos sem DOTween definem GGTOOLS_NO_DOTWEEN
+// (Player Settings > Scripting Define Symbols) e o resto do pacote compila sem ele.
+#if !GGTOOLS_NO_DOTWEEN
 using UnityEngine;
 using UnityEngine.Events;
 using DG.Tweening;
@@ -319,3 +322,4 @@ namespace GGTools.UIAnimate
         ScaleToEnter
     }
 }
+#endif
